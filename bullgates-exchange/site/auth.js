@@ -73,7 +73,7 @@ document.addEventListener('click',e=>{
   if([...document.querySelectorAll('#root input[type=checkbox]')].some(c=>!c.checked))return say('Please accept the terms first');
   const d=check(await sb.auth.signUp({email:val('e2'),password:pw,options:{emailRedirectTo:here(),data:{full_name:val('n')}}}));
   if(d.session)location.hash='home';else say('Check your email and tap the link to confirm your account')};
- else if(b.id==='sendreset')job=async()=>{if(!val('e3'))return say('Enter your email');const em=val('e3').toLowerCase();const ex=await sb.rpc('email_exists',{p_email:em});if(ex.error)return say('Something went wrong. Try again.');if(ex.data!==true)return say('That email does not exist. Check it or sign up.');check(await sb.auth.resetPasswordForEmail(em,{redirectTo:here()}));$('#sent').hidden=false};
+ else if(b.id==='sendreset')job=async()=>{if(!val('e3'))return say('Enter your email');const em=val('e3').toLowerCase();const ex=await sb.rpc('email_exists',{p_email:em});if(ex.error)return say('Something went wrong. Try again.');if(ex.data!==true)return say('That email does not exist.');check(await sb.auth.resetPasswordForEmail(em,{redirectTo:here()}));$('#sent').hidden=false};
  else if(b.id==='upd')job=async()=>{const a=$('#p4').value;if(a.length<10||a!==$('#p4c').value)return say('Use 10 or more characters, typed the same twice');check(await sb.auth.updateUser({password:a}));say('Password updated');location.hash='home'};
  if(!job)return;
  e.preventDefault();e.stopPropagation();
