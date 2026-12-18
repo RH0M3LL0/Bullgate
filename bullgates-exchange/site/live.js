@@ -225,6 +225,46 @@ document.addEventListener('click',e=>{
  else if(a==='copyref'){stop(e);const link=location.origin+'/?ref='+(st.refCode||'');(navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>say('Invite link copied'),()=>say(link))}
 },true);
 
+/* ---------- reset password page ---------- */
+const LOCK='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor"/></svg>';
+const TICK='<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const badge=(svg,tone)=>'<span style="display:grid;place-items:center;width:56px;height:56px;border-radius:50%;color:'+tone+';background:color-mix(in srgb,'+tone+' 14%,transparent);border:1px solid color-mix(in srgb,'+tone+' 40%,transparent)">'+svg+'</span>';
+const RULES=[['len','At least 10 characters'],['mix','A letter and a number'],['same','Both boxes match']];
+const rule=(k,t)=>'<li data-rule="'+k+'" style="display:flex;gap:8px;align-items:center;font-size:13px;color:rgb(var(--muted));text-align:left"><i style="display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1.5px solid currentColor;font-style:normal;font-size:10px;line-height:1"></i><span>'+t+'</span></li>';
+BG.V.reset=()=>BG.authShell(
+ '<div style="display:grid;gap:10px;justify-items:center">'+badge(LOCK,'var(--brand)')+'<h1>Choose a new password</h1><p class="mut" style="max-width:300px">Pick one you have not used on Bullgates before. You will be signed in right after.</p></div>'+
+ '<div class="fld"><label for="p4">New password</label><div class="pwrap"><input class="inp" id="p4" type="password" autocomplete="new-password" data-meter="1"><button type="button" data-act="showpw">Show</button></div><div class="meter" id="mt"><i></i><i></i><i></i><i></i></div></div>'+
+ '<div class="fld"><label for="p4c">Confirm new password</label><div class="pwrap"><input class="inp" id="p4c" type="password" autocomplete="new-password"><button type="button" data-act="showpw">Show</button></div></div>'+
+ '<ul id="rl" style="list-style:none;margin:0;padding:12px 14px;display:grid;gap:8px;border:1px solid rgb(var(--line));border-radius:8px;background:rgb(var(--wash))">'+RULES.map(r=>rule(r[0],r[1])).join('')+'</ul>'+
+ '<div class="msg bad" id="rse" role="alert" hidden></div>'+
+ '<button class="btn full" id="upd" disabled>Save new password</button>'+
+ '<p class="foot"><button class="lnk" data-go="login">Back to log in</button></p>',true);
+if(st.screen==='reset')setTimeout(()=>BG.render(),0);
+function ruleState(){
+ const a=($('#p4')||{}).value||'',b=($('#p4c')||{}).value||'';
+ const ok={len:a.length>=10,mix:/[A-Za-z]/.test(a)&&/\d/.test(a),same:a.length>0&&a===b};
+ document.querySelectorAll('#rl [data-rule]').forEach(li=>{const g=ok[li.dataset.rule];li.style.color=g?'var(--ok)':'rgb(var(--muted))';li.firstChild.textContent=g?'✓':'';li.firstChild.style.background=g?'color-mix(in srgb,var(--ok) 18%,transparent)':'transparent'});
+ const u=$('#upd');if(u&&!u.getAttribute('aria-busy'))u.disabled=!(ok.len&&ok.mix&&ok.same);
+ return ok.len&&ok.mix&&ok.same;
+}
+document.addEventListener('input',e=>{if(e.target.id==='p4'||e.target.id==='p4c')ruleState()});
+new MutationObserver(()=>{if($('#rl')&&!$('#rl').dataset.init){$('#rl').dataset.init='1';ruleState()}}).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('#upd');if(!t)return;stop(e);
+ const err=m=>{const b=$('#rse');if(b){b.innerHTML=m;b.hidden=false}};
+ if(!ruleState())return;
+ $('#rse').hidden=true;
+ await busy(t,'Saving…',async()=>{
+  const {data}=await sb.auth.getSession();
+  if(!data.session){err('This reset link has expired or was already used. <button class="lnk" data-go="forgot">Get a new link</button>');return}
+  const r=await sb.auth.updateUser({password:$('#p4').value});
+  if(r.error){const m=String(r.error.message||'');err(/different|same/i.test(m)?'Your new password must be different from the old one.':/weak|pwned|easy/i.test(m)?'That password is too easy to guess. Try a longer one.':'Could not save the password. Request a new link and try again.');return}
+  const f=document.querySelector('.auth .form');
+  if(f)f.innerHTML='<div style="display:grid;gap:12px;justify-items:center;padding:8px 0">'+badge(TICK,'var(--ok)')+'<h1>Password changed</h1><p class="mut" style="max-width:300px">You are signed in. Taking you to your account…</p></div><button class="btn full" data-go="home">Go to my account</button>';
+  setTimeout(()=>{if(location.hash==='#reset')location.hash='home'},1800);
+ });
+},true);
+
 /* remove the mock email preview screen; remember ?ref= for sign-up */
 try{delete BG.V.email}catch(_){}
 try{const rf=new URLSearchParams(location.search).get('ref');if(rf&&/^[A-Za-z0-9]{4,16}$/.test(rf))localStorage.setItem('bg_ref',rf.toUpperCase())}catch(_){}
