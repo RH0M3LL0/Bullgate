@@ -26,3 +26,10 @@ NOT WIRED YET: admin screens (#alogin and the admin pages still show sample data
 identity (KYC) submission, Tron and BNB payouts, legal-page editing.
 
 backend/ is the original Next.js draft. It is superseded by supabase/functions/api and kept only for reference.
+
+STAFF / ADMIN
+- Staff sign in at the site's "Staff sign in" page (admin.js). Access = email listed in the admins table + Supabase two-step login (authenticator app). First sign-in asks you to set it up.
+- Change the starter password after first sign-in (Settings > Your sign-in).
+- Admin pages read real data only: orders, customers, reports, leads, settings, hot-wallet balances.
+- Refund and wallet balance use the edge function routes /admin/refund and /admin/wallet.
+- To deploy: upload the whole site/ folder (index.html, app.js, auth.js, live.js, admin.js, manifest.webmanifest, sw.js) to Vercel with root = site.

@@ -26,6 +26,8 @@ const stop=e=>{e.preventDefault();e.stopImmediatePropagation()};
 
 /* ---------- until real prices arrive, never show the sample ones ---------- */
 st.pause=true;
+/* never show the sample account: empty feeds and a plain starting state until real data loads */
+BG.SWAPS.splice(0);BG.NOTES.splice(0);st.reports=[];st.alerts=[];st.kyc='none';st.used=0;st.unread=false;
 
 /* ---------- live rates, history, networks ---------- */
 let firstRates=true;
@@ -218,7 +220,16 @@ document.addEventListener('click',e=>{
  else if(a==='pref')savePrefs();
  else if(a==='inst'&&deferred){stop(e);deferred.prompt();deferred=null;st.install=false;BG.render()}
  else if(a==='testmail'){stop(e);say('Email sending is not switched on yet.')}
+ else if(a==='others'){stop(e);BG.sb.auth.signOut({scope:'others'}).then(r=>say(r.error?'Could not sign out other devices':'Signed out of all other devices'))}
+ else if(a==='rcpdl'){stop(e);if(!document.getElementById('pst')){const s=document.createElement('style');s.id='pst';s.textContent='@media print{body>*:not(#ov){display:none!important}#ov{position:static!important;background:none!important}.acts,.x{display:none!important}}';document.head.appendChild(s)}window.print()}
+ else if(a==='copyref'){stop(e);const link=location.origin+'/?ref='+(st.refCode||'');(navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>say('Invite link copied'),()=>say(link))}
 },true);
+
+/* remove the mock email preview screen; remember ?ref= for sign-up */
+try{delete BG.V.email}catch(_){}
+try{const rf=new URLSearchParams(location.search).get('ref');if(rf&&/^[A-Za-z0-9]{4,16}$/.test(rf))localStorage.setItem('bg_ref',rf.toUpperCase())}catch(_){}
+const rcFill=new MutationObserver(()=>{const i=document.getElementById('rc');if(i&&!i.value){try{const r=localStorage.getItem('bg_ref');if(r)i.value=r}catch(_){}}});
+rcFill.observe(document.body,{childList:true,subtree:true});
 
 /* ---------- install prompt (PWA) ---------- */
 let deferred=null;

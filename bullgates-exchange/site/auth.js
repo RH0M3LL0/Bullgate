@@ -28,7 +28,7 @@ async function load(){
   sb.from('support_reports').select('*, report_messages(sender,body,created_at)').order('created_at',{ascending:false}).limit(30),
   Promise.resolve(0)]);
  if(p.error||tx.error||n.error){say('Could not load your account. Check your connection.');return}
- profile=p.data||{};st.kyc=profile.kyc_status||'none';st.sus=!!profile.suspended_at;st.refCode=profile.referral_code||'';st.refJoined=(rr.data&&rr.data.joined)||0;st.refSwapped=(rr.data&&rr.data.swapped)||0;
+ profile=p.data||{};st.userEmail=user.email;st.userName=profile.full_name||(user.user_metadata&&user.user_metadata.full_name)||user.email.split('@')[0];st.google=(user.app_metadata&&(user.app_metadata.providers||[]).includes('google'))||false;st.kyc=profile.kyc_status||'none';st.sus=!!profile.suspended_at;st.refCode=profile.referral_code||'';st.refJoined=(rr.data&&rr.data.joined)||0;st.refSwapped=(rr.data&&rr.data.swapped)||0;
  BG.SWAPS.splice(0,BG.SWAPS.length,...tx.data.map(r=>({id:r.id,t:r.token,fiat:Number(r.fiat_amount),got:String(Number(r.crypto_amount)),when:when(r.created_at),
   st:(r.status==='pending'&&Date.now()-new Date(r.created_at)>18e5)?'failed':(r.status==='pending'||r.status==='paid')?'processing':r.status,ref:esc(r.paystack_reference),addr:esc(r.wallet_address.slice(0,6)+'…'+r.wallet_address.slice(-4)),
   hash:r.blockchain_tx_hash?esc(r.blockchain_tx_hash.slice(0,10)+'…'):'',why:(r.status==='pending'&&Date.now()-new Date(r.created_at)>18e5)?'You did not finish paying, so no money was taken.':r.status==='failed'?'We could not complete this swap. If you were charged, report it and we will sort it out.':r.status==='refunded'?'Your ₦'+Number(r.fiat_amount).toLocaleString('en-NG')+' was returned to you.':'',rno:r.receipt_no||'',net:r.network})).filter(s=>BG.COINS[s.t]));
@@ -87,7 +87,7 @@ sb.auth.onAuthStateChange((ev,session)=>{setTimeout(async()=>{
  const before=user&&user.id;user=session?session.user:null;
  if(ev==='INITIAL_SESSION'){ready=true;if(q.has('code')){history.replaceState(null,'',location.pathname+location.hash);if(user&&st.screen!=='reset')location.hash='home';else if(!user)say('Sign-in did not finish. Try again.')}guard()}
  if(ev==='PASSWORD_RECOVERY')location.hash='reset';
- if(ev==='SIGNED_OUT'){profile={};BG.SWAPS.splice(0);BG.NOTES.splice(0);st.used=0;st.unread=false;guard()}
+ if(ev==='SIGNED_OUT'){profile={};st.userEmail='';st.userName='';st.google=false;BG.SWAPS.splice(0);BG.NOTES.splice(0);st.used=0;st.unread=false;guard()}
  if(user&&user.id!==before)await load();
 },0)});
 setInterval(()=>{if(!document.hidden&&['home','activity'].includes(st.screen)&&!st.open)load()},30000);

@@ -422,6 +422,63 @@ async function runPayouts(max = 3) {
   return n;
 }
 
+
+/* ---------------- staff routes (need a signed-in staff account with two-step login) ---------------- */
+async function staff(req: Request) {
+  const t = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const { data } = await db.auth.getUser(t);
+  if (!t || !data.user?.email) throw new HttpError(401, "Log in to continue");
+  const asUser = createClient(SB_URL, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: `Bearer ${t}` } }, auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: ok } = await asUser.rpc("is_admin");
+  if (ok !== true) throw new HttpError(403, "Staff only. Sign in with two-step login.");
+  const { data: a } = await db.from("admins").select("id").ilike("email", data.user.email).maybeSingle();
+  return { user: data.user, adminId: a?.id as string | undefined };
+}
+
+async function adminWallet(req: Request) {
+  await staff(req);
+  let ctx: Awaited<ReturnType<typeof wallet>>;
+  try { ctx = await wallet(); } catch (e) { throw new HttpError(503, (e as Error).message); }
+  const { w, provider, chain } = ctx;
+  const out: Record<string, unknown> = { address: w.address, chain, eth: ethers.formatEther(await provider.getBalance(w.address)) };
+  for (const t of ["USDT", "USDC"] as const) {
+    const addr = Deno.env.get(`${t}_CONTRACT`);
+    try {
+      if (!addr || (await provider.getCode(addr)) === "0x") { out[t] = null; out[`${t}_note`] = "Token contract not found on this chain"; continue; }
+      const c = new ethers.Contract(addr, ERC20, provider);
+      out[t] = ethers.formatUnits(await c.balanceOf(w.address), TOKENS[t].dec);
+    } catch { out[t] = null; out[`${t}_note`] = "Could not read balance"; }
+  }
+  return json(out);
+}
+
+async function adminRefund(req: Request) {
+  const { user, adminId } = await staff(req);
+  const b = await req.json().catch(() => null) as Record<string, unknown> | null;
+  const txId = String(b?.txId ?? ""), reason = String(b?.reason ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(txId)) throw new HttpError(400, "Invalid request");
+  if (reason.length < 3) throw new HttpError(400, "Give a reason for the refund");
+  const { data: tx } = await db.from("transactions").select("*").eq("id", txId).maybeSingle();
+  if (!tx) throw new HttpError(404, "Swap not found");
+  const { data: job } = await db.from("payout_jobs").select("status").eq("transaction_id", txId).maybeSingle();
+  if (!job) throw new HttpError(400, "This customer never paid, so there is nothing to refund.");
+  if (!(tx.status === "failed" || (["paid", "processing"].includes(tx.status) && job.status === "dead")))
+    throw new HttpError(400, `A ${tx.status} swap cannot be refunded`);
+  if (tx.blockchain_tx_hash && tx.status !== "failed") throw new HttpError(400, "Crypto was already sent for this swap");
+  const r = await fetch(`${PAYSTACK}/refund`, {
+    method: "POST", headers: { Authorization: `Bearer ${psKey()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ transaction: tx.paystack_reference, customer_note: reason, merchant_note: reason }),
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => null);
+  const j = r ? await r.json().catch(() => null) : null;
+  if (!r?.ok || !j?.status) throw new HttpError(502, `Paystack did not accept the refund: ${j?.message ?? "no answer"}`);
+  const { error } = await db.rpc("refund_transaction", { p_tx: txId, p_admin: adminId ?? user.id, p_reason: reason, p_reference: String(j.data?.id ?? "") });
+  if (error) throw new HttpError(500, "Paystack refunded the money but the swap was not marked refunded. Check it by hand: " + error.message);
+  return json({ ok: true });
+}
+
 /* ---------------- router ---------------- */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -433,6 +490,8 @@ Deno.serve(async (req) => {
     if (req.method === "POST" && path === "/checkout") return await checkout(req);
     if (req.method === "POST" && path === "/verify") return await verify(req);
     if (req.method === "POST" && path === "/webhook/paystack") return await paystackWebhook(req);
+    if (req.method === "GET" && path === "/admin/wallet") return await adminWallet(req);
+    if (req.method === "POST" && path === "/admin/refund") return await adminRefund(req);
     if (path === "/jobs/run") return json({ processed: await runPayouts() });
     if (path === "/" || path === "/health") return json({ ok: true });
     return json({ error: "Not found" }, 404);
